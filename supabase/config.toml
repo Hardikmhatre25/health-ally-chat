@@ -1,0 +1,4 @@
+project_id = "lxeyuysuxnkflwqpznka"
+
+[functions.healthcare-chat]
+verify_jwt = false
