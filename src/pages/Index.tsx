@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { Heart, Activity, Phone, LogOut } from "lucide-react";
+import { Heart, Activity, Phone, LogOut, MessageSquarePlus } from "lucide-react";
 import { HealthcareChat } from "@/components/chat/HealthcareChat";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -78,6 +78,15 @@ const Index = () => {
               <span className="hidden sm:inline">Emergency: 911</span>
               <span className="sm:hidden">911</span>
             </a>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => navigate("/feedback")}
+              className="text-muted-foreground hover:text-foreground"
+            >
+              <MessageSquarePlus className="w-4 h-4" />
+              <span className="hidden sm:inline ml-1">Feedback</span>
+            </Button>
             <Button
               variant="ghost"
               size="sm"
