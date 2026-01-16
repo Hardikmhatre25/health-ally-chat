@@ -5,7 +5,9 @@ import { ChatInput } from "./ChatInput";
 import { TypingIndicator } from "./TypingIndicator";
 import { QuickSymptomChips } from "./QuickSymptomChips";
 import { useToast } from "@/hooks/use-toast";
-import { Heart, Shield, AlertCircle } from "lucide-react";
+import { Heart, Shield, AlertCircle, Trash2 } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
 
 type Message = {
   role: "user" | "assistant";
@@ -17,8 +19,38 @@ const CHAT_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/healthcare-c
 export const HealthcareChat = () => {
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [isLoadingHistory, setIsLoadingHistory] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
+
+  // Load chat history on mount
+  useEffect(() => {
+    const loadChatHistory = async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        setIsLoadingHistory(false);
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from("chat_messages")
+        .select("role, content")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: true });
+
+      if (error) {
+        console.error("Error loading chat history:", error);
+      } else if (data && data.length > 0) {
+        setMessages(data.map(msg => ({ 
+          role: msg.role as "user" | "assistant", 
+          content: msg.content 
+        })));
+      }
+      setIsLoadingHistory(false);
+    };
+
+    loadChatHistory();
+  }, []);
 
   // Auto-scroll to bottom when new messages arrive
   useEffect(() => {
@@ -27,10 +59,50 @@ export const HealthcareChat = () => {
     }
   }, [messages]);
 
+  // Save message to database
+  const saveMessage = async (role: "user" | "assistant", content: string) => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return;
+
+    await supabase.from("chat_messages").insert({
+      user_id: user.id,
+      role,
+      content,
+    });
+  };
+
+  // Clear chat history
+  const clearHistory = async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return;
+
+    const { error } = await supabase
+      .from("chat_messages")
+      .delete()
+      .eq("user_id", user.id);
+
+    if (error) {
+      toast({
+        title: "Error",
+        description: "Failed to clear chat history",
+        variant: "destructive",
+      });
+    } else {
+      setMessages([]);
+      toast({
+        title: "Chat cleared",
+        description: "Your chat history has been deleted",
+      });
+    }
+  };
+
   const streamChat = async (userMessage: string) => {
     const userMsg: Message = { role: "user", content: userMessage };
     setMessages((prev) => [...prev, userMsg]);
     setIsLoading(true);
+
+    // Save user message to database
+    await saveMessage("user", userMessage);
 
     let assistantContent = "";
 
@@ -100,6 +172,11 @@ export const HealthcareChat = () => {
           }
         }
       }
+
+      // Save completed assistant message to database
+      if (assistantContent) {
+        await saveMessage("assistant", assistantContent);
+      }
     } catch (error) {
       console.error("Chat error:", error);
       toast({
@@ -119,13 +196,36 @@ export const HealthcareChat = () => {
     }
   };
 
-  const showWelcome = messages.length === 0;
+  const showWelcome = messages.length === 0 && !isLoadingHistory;
+
+  if (isLoadingHistory) {
+    return (
+      <div className="flex items-center justify-center h-full">
+        <div className="animate-pulse-gentle">
+          <Heart className="w-12 h-12 text-healthcare-500" />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col h-full">
       {/* Chat Messages Area */}
       <ScrollArea className="flex-1 p-4" ref={scrollRef}>
         <div className="max-w-3xl mx-auto space-y-4">
+          {messages.length > 0 && (
+            <div className="flex justify-end mb-2">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={clearHistory}
+                className="text-muted-foreground hover:text-destructive"
+              >
+                <Trash2 className="w-4 h-4 mr-1" />
+                Clear History
+              </Button>
+            </div>
+          )}
           {showWelcome && (
             <div className="text-center py-8 space-y-6 animate-fade-in">
               {/* Logo/Icon */}
